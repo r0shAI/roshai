@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>R0SH AI Chat</title>
+
+<!-- Favicon -->
+<link rel="icon" type="image/png" href="https://i.postimg.cc/V6sVF2ng/logo.png">
+<link rel="shortcut icon" href="https://i.postimg.cc/V6sVF2ng/logo.png" type="image/png">
+<link rel="apple-touch-icon" href="https://i.postimg.cc/V6sVF2ng/logo.png">
+
+<!-- Font Awesome -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+<!-- Puter SDK -->
+<script src="https://js.puter.com/v2/"></script>
+
+<style>
+  :root {
+    --primary-color: #7c4dff;
+    --secondary-color: #b388ff;
+    --background-dark: #121212;
+    --surface-dark: #1e1e1e;
+    --text-primary: #ffffff;
+    --text-secondary: #b3b3b3;
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    margin: 0;
+    background-color: var(--background-dark);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .main-container { display: flex; height: 100vh; }
+  .sidebar {
+    width: 280px;
+    background-color: var(--surface-dark);
+    display: flex;
+    flex-direction: column;
+    padding: 15px;
+    border-right: 1px solid rgba(255,255,255,0.1);
+  }
+  .brand { text-align: center; margin-bottom: 20px; }
+  .brand h1 { font-size: 28px; font-weight: bold; color: var(--primary-color); margin:0; }
+  .brand p { font-size: 14px; color: var(--text-secondary); margin:0; }
+
+  .chat-list { flex:1; overflow-y:auto; margin-top:10px; }
+  .chat-item {
+    background-color: rgba(255,255,255,0.05);
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom:8px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    cursor:pointer;
+    transition: all 0.2s ease;
+  }
+  .chat-item:hover { background-color: rgba(255,255,255,0.1); }
+  .chat-item.active { background-color: var(--primary-color); color:white; }
+
+  .delete-chat-btn {
+    background:none;
+    border:none;
+    color:#fbfbfb;
+    cursor:pointer;
+    font-size:16px;
+  }
+  .delete-chat-btn:hover { color:red; }
+
+  .new-chat-btn {
+    background-color: var(--primary-color);
+    color:white;
+    border:none;
+    border-radius:8px;
+    padding:10px;
+    width:100%;
+    cursor:pointer;
+    margin-bottom:15px;
+  }
+  .new-chat-btn:hover { background-color: var(--secondary-color); }
+
+  .chat-container { flex:1; display:flex; flex-direction:column; padding:20px; }
+  .chat-history { flex:1; overflow-y:auto; background-color: rgba(255,255,255,0.05); padding:15px; border-radius:10px; margin-bottom:15px; }
+  .chat-message { margin-bottom:15px; padding:12px; border-radius:10px; }
+  .user-message { background-color: var(--primary-color); margin-left:20%; color:white; }
+  .ai-message { background-color: var(--surface-dark); margin-right:20%; color:white; }
+
+  .message-header { display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:5px; }
+  .message-actions button { background:none; border:none; color:white; cursor:pointer; }
+  .message-actions button:hover { color: var(--secondary-color); }
+
+  .input-container { display:flex; gap:10px; }
+  #query { flex:1; padding:12px; border-radius:8px; border:none; background-color: rgba(255,255,255,0.05); color:white; font-size:16px; resize:none; }
+  #submit { background-color: var(--primary-color); border:none; padding:0 20px; border-radius:8px; cursor:pointer; color:white; }
+  #submit:hover { background-color: var(--secondary-color); }
+</style>
+</head>
+<body>
+
+<div class="main-container">
+  <div class="sidebar">
+    <div class="brand">
+      <h1>R0SH AI</h1>
+      <p>Chat Assistant</p>
+    </div>
+    <button class="new-chat-btn" onclick="startNewChat()">+ New Chat</button>
+    <div class="chat-list" id="chatList"></div>
+  </div>
+
+  <div class="chat-container">
+    <div class="chat-history" id="chatHistory"></div>
+    <div class="input-container">
+      <textarea id="query" rows="2" placeholder="Type your message..."></textarea>
+      <button id="submit" onclick="sendQuery()"><i class="fas fa-paper-plane"></i></button>
+    </div>
+  </div>
+</div>
+
+<script>
+let allChats = [];
+let chatHistory = [];
+let currentChatId = null;
+
+function updateChatList() {
+  const chatList = document.getElementById('chatList');
+  chatList.innerHTML = '';
+  allChats.forEach(chat => {
+    const item = document.createElement('div');
+    item.className = 'chat-item' + (chat.id === currentChatId ? ' active' : '');
+    const firstMsg = chat.messages[0]?.content || 'New Chat';
+    item.innerHTML = `<span>${firstMsg.length>30? firstMsg.substring(0,30)+'...':firstMsg}</span>`;
+    const delBtn = document.createElement('button');
+    delBtn.className='delete-chat-btn';
+    delBtn.innerHTML='<i class="fas fa-trash"></i>';
+    delBtn.onclick = (e)=>{ e.stopPropagation(); deleteChat(chat.id); };
+    item.appendChild(delBtn);
+    item.onclick = ()=>{ loadChat(chat.id); };
+    chatList.appendChild(item);
+  });
+}
+
+function startNewChat() {
+  const newChat = { id: Date.now().toString(), messages: [] };
+  allChats.push(newChat);
+  loadChat(newChat.id);
+}
+
+function loadChat(id) {
+  currentChatId=id;
+  chatHistory = allChats.find(c=>c.id===id)?.messages || [];
+  updateChatDisplay();
+  updateChatList();
+}
+
+function updateChatDisplay() {
+  const div = document.getElementById('chatHistory');
+  div.innerHTML='';
+  chatHistory.forEach(msg=>{
+    const m = document.createElement('div');
+    m.className='chat-message '+(msg.isUser?'user-message':'ai-message');
+    m.innerHTML = `<div class="message-header"><span>${msg.isUser?'You':'R0SH AI'} • ${msg.timestamp}</span><div class="message-actions"><button onclick="copyMessage('${msg.content.replace(/'/g,"\\'")}')"><i class="fas fa-copy"></i></button></div></div><div>${msg.content}</div>`;
+    div.appendChild(m);
+  });
+  div.scrollTop=div.scrollHeight;
+}
+
+function addMessage(content,isUser=false){
+  const message={content, timestamp:new Date().toLocaleTimeString(), isUser};
+  chatHistory.push(message);
+  const currentChat = allChats.find(c=>c.id===currentChatId);
+  if(currentChat) currentChat.messages=chatHistory;
+  updateChatDisplay();
+  updateChatList();
+}
+
+function copyMessage(content){
+  navigator.clipboard.writeText(content).then(()=>alert("Copied!"));
+}
+
+async function sendQuery(){
+  const query=document.getElementById('query');
+  if(!query.value.trim()) return;
+  addMessage(query.value,true);
+  const submitBtn=document.getElementById('submit');
+  submitBtn.disabled=true;
+  const userText=query.value;
+  query.value='';
+
+  try {
+    const response = await puter.ai.chat(userText,{ model:"claude-3-5-sonnet", stream:true });
+    let full='';
+    for await(const part of response){ full+=part?.text||''; }
+    addMessage(full,false);
+  } catch(err){
+    const errorText = err?.message || JSON.stringify(err);
+    addMessage('⚠️ Error: ' + errorText,false);
+  }
+  finally{ submitBtn.disabled=false; }
+}
+
+document.getElementById('query').addEventListener('keypress', e=>{
+  if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendQuery(); }
+});
+
+startNewChat();
+</script>
+</body>
+</html>
